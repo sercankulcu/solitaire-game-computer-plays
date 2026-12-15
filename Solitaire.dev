@@ -1,5 +1,5 @@
 [Project]
-FileName=Project1.dev
+FileName=Solitaire.dev
 Name=Solitaire
 Type=1
 Ver=2
@@ -23,7 +23,7 @@ OverrideOutputName=
 HostApplication=
 UseCustomMakefile=0
 CustomMakefile=
-CommandLine=--seed 3
+CommandLine=--seed 2
 Folders=
 IncludeVersionInfo=0
 SupportXPThemes=0

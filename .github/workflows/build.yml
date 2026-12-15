@@ -11,8 +11,10 @@ jobs:
       - uses: actions/checkout@v4
       - name: Compile with warnings as errors and sanitizers
         run: g++ -std=c++11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -o solitaire main.cpp
-      - name: Play one game
-        run: ./solitaire --seed 3
+      - name: Play one game (seed 2 must be the same won game as on Windows)
+        run: |
+          ./solitaire --seed 2 | tee game.txt
+          grep -q "The computer wins! 52 of 52 cards placed in 12 passes." game.txt
       - name: Play many games
         run: |
           ./solitaire --games 20000 --seed 1 | tee stats.txt

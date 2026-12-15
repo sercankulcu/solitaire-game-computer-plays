@@ -140,7 +140,12 @@ std::vector<int> shuffledDeck(std::mt19937 &rng)
     for (int i = 0; i < CARD_COUNT; i++) {
         deck[i] = i;
     }
-    std::shuffle(deck.begin(), deck.end(), rng);
+    // Fisher-Yates shuffle written out by hand: std::mt19937 produces the same numbers with every
+    // compiler, but std::shuffle does not, so this keeps a seed's game identical everywhere.
+    for (int i = CARD_COUNT - 1; i > 0; i--) {
+        int j = static_cast<int>(rng() % static_cast<unsigned>(i + 1));
+        std::swap(deck[i], deck[j]);
+    }
     return deck;
 }
 
