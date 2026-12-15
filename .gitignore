@@ -3,3 +3,4 @@
 Makefile.win
 solitaire
 *.pdb
+*.layout

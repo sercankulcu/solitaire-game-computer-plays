@@ -79,6 +79,11 @@ Average cards placed: 27.4376 of 52
   rank up, or on the down pile if it is the next rank down.
 - `play` repeats passes through the stock until a pass plays no card or all cards are placed.
 
+## History
+
+The first version was a course assignment during my master's studies at Hacettepe University.
+It has since been rewritten: the rules are the same, but the code is new.
+
 ## License
 
 [MIT](LICENSE)
