@@ -1,0 +1,19 @@
+name: build
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Compile with warnings as errors and sanitizers
+        run: g++ -std=c++11 -O1 -g -Wall -Wextra -Werror -fsanitize=address,undefined -fno-sanitize-recover=all -o solitaire main.cpp
+      - name: Play one game
+        run: ./solitaire --seed 3
+      - name: Play many games
+        run: |
+          ./solitaire --games 20000 --seed 1 | tee stats.txt
+          grep -q "Wins:" stats.txt

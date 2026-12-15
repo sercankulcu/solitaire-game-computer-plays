@@ -1,285 +1,194 @@
+// Computer plays solitaire.
+//
+// Rules of this patience game:
+//   - The 52 cards are shuffled into a stock.
+//   - Cards are turned from the stock onto a waste pile three at a time; only the top card of the
+//     waste pile can be played. After a card is played, the card under it becomes playable.
+//   - Every suit has two foundations: an "up" pile that starts with the ace and is built up
+//     (A, 2, 3, ...) and a "down" pile that starts with the king and is built down (K, Q, J, ...).
+//   - When the stock is empty, the waste pile is turned over to become the new stock.
+//   - The game ends when a whole pass through the stock plays no card. The computer wins when all
+//     52 cards are on the foundations.
+//
+// Usage:
+//   solitaire                 play one game and print every pass
+//   solitaire --seed 42       play the game with shuffle seed 42 (repeatable)
+//   solitaire --games 10000   play 10,000 games silently and print statistics
+//   solitaire --quiet         print only the result
+#include <algorithm>
 #include <cstdlib>
+#include <cstring>
 #include <iostream>
-#include <time.h>       /* time */
+#include <random>
+#include <string>
+#include <vector>
 
-using namespace std;
+namespace {
 
-#define CARD_COUNT  52
-#define TYPE_CARD_COUNT  13
+const int SUITS = 4;
+const int RANKS = 13;
+const int CARD_COUNT = SUITS * RANKS;
+const int DEAL = 3;
+const char *SUIT_NAMES[SUITS] = {"Hearts", "Clubs", "Diamonds", "Spades"};
+const char SUIT_LETTERS[SUITS] = {'H', 'C', 'D', 'S'};
 
-bool checkIfExists(int cards[], int card, int total)
+// A card is a number 0..51: suit = card / 13, rank = card % 13 (0 = ace, 12 = king).
+int suitOf(int card) { return card / RANKS; }
+int rankOf(int card) { return card % RANKS; }
+
+std::string name(int card)
 {
-     for(int i = 0; i < total; i++)
-     {
-             if(cards[i] == card)
-                         return false;
-     }
-     return true;
+    static const char *RANK_NAMES[RANKS] = {"A", "2", "3", "4", "5", "6", "7", "8", "9", "10", "J", "Q", "K"};
+    return std::string(RANK_NAMES[rankOf(card)]) + SUIT_LETTERS[suitOf(card)];
 }
 
-void shuffle(int cards[])
+struct Foundations {
+    // Top rank of each pile, or -1 when the pile is empty.
+    int up[SUITS];
+    int down[SUITS];
+    int placed;
+
+    Foundations() : placed(0)
+    {
+        for (int s = 0; s < SUITS; s++) {
+            up[s] = -1;
+            down[s] = RANKS;
+        }
+    }
+
+    // Puts the card on a foundation if the rules allow it.
+    bool tryPlace(int card)
+    {
+        int s = suitOf(card), r = rankOf(card);
+        if (r == up[s] + 1 && r < down[s]) {          // next card of the up pile (the ace starts it)
+            up[s] = r;
+        } else if (r == down[s] - 1 && r > up[s]) {   // next card of the down pile (the king starts it)
+            down[s] = r;
+        } else {
+            return false;
+        }
+        placed++;
+        return true;
+    }
+};
+
+struct Result {
+    bool won;
+    int placed;
+    int passes;
+};
+
+Result play(std::vector<int> stock, bool verbose)
 {
-     srand((unsigned)time(0));
-     
-     for(int i = 0; i < CARD_COUNT; i++)
-     {
-             int temp = -1;
-             bool result = false;
-             while(result == false)
-             {
-                          temp = rand() % CARD_COUNT;
-                          result = checkIfExists(cards, temp, i);
-             }
-             cards[i] = temp;
-     }
+    Foundations f;
+    std::vector<int> waste;
+    int passes = 0;
+    bool progress = true;
+
+    while (progress && f.placed < CARD_COUNT) {
+        progress = false;
+        passes++;
+        if (verbose) {
+            std::cout << "\nPass " << passes << " (" << stock.size() << " cards in the stock)\n";
+        }
+        // The stock is a vector whose back is the top card.
+        while (!stock.empty()) {
+            std::string turned;
+            for (int k = 0; k < DEAL && !stock.empty(); k++) {
+                waste.push_back(stock.back());
+                stock.pop_back();
+                turned += (k ? " " : "") + name(waste.back());
+            }
+            std::string playedNow;
+            while (!waste.empty() && f.tryPlace(waste.back())) {
+                playedNow += (playedNow.empty() ? "" : " ") + name(waste.back());
+                waste.pop_back();
+                progress = true;
+            }
+            if (verbose && !playedNow.empty()) {
+                std::cout << "  turned " << turned << "  ->  played " << playedNow << "\n";
+            }
+        }
+        // Turn the waste pile over: its first card becomes the top of the new stock.
+        stock.assign(waste.rbegin(), waste.rend());
+        waste.clear();
+    }
+
+    if (verbose) {
+        std::cout << "\nFoundations:\n";
+        for (int s = 0; s < SUITS; s++) {
+            std::cout << "  " << SUIT_NAMES[s] << ": up to "
+                      << (f.up[s] >= 0 ? name(s * RANKS + f.up[s]) : std::string("-"))
+                      << ", down to "
+                      << (f.down[s] < RANKS ? name(s * RANKS + f.down[s]) : std::string("-")) << "\n";
+        }
+        if (!stock.empty()) {
+            std::cout << "  Left in the stock:";
+            for (int card : stock) {
+                std::cout << " " << name(card);
+            }
+            std::cout << "\n";
+        }
+    }
+    Result result = {f.placed == CARD_COUNT, f.placed, passes};
+    return result;
 }
 
-int purgeCards(int cards[])
-{     
-      int temp[CARD_COUNT];
-      for(int i = 0; i < CARD_COUNT; i++)
-     {
-              temp[i] = cards[i];
-     }
-      int lastCard = 0;
-     for(int i = 0; i < CARD_COUNT; i++)
-     {
-             if(temp[i] != -1)
-             {
-                         cards[lastCard++] = temp[i];
-             }
-     }
-     for(int i = lastCard; i < CARD_COUNT; i++)
-     {
-             cards[i] = -1;
-     }
-     return lastCard + 1;
-}
-
-bool play(int cards[])
+std::vector<int> shuffledDeck(std::mt19937 &rng)
 {
-     int heartA[TYPE_CARD_COUNT] = {-1};
-     int cloverA[TYPE_CARD_COUNT] = {-1};
-     int diamondA[TYPE_CARD_COUNT] = {-1};
-     int spadeA[TYPE_CARD_COUNT] = {-1};
-     int heartK[TYPE_CARD_COUNT] = {-1};
-     int cloverK[TYPE_CARD_COUNT] = {-1};
-     int diamondK[TYPE_CARD_COUNT] = {-1};
-     int spadeK[TYPE_CARD_COUNT] = {-1};
-     int heartACount = 0;
-     int cloverACount = 0;
-     int diamondACount = 0;
-     int spadeACount = 0;
-     int heartKCount = 0;
-     int cloverKCount = 0;
-     int diamondKCount = 0;
-     int spadeKCount = 0;
-     int lastCard = CARD_COUNT;
-     bool gameFinished = false;
-     
-     while(gameFinished != true)
-     {
-                        printf("\nnext turn \n");
-      gameFinished = true;
-      int takenCard = 0;
-      for(int i = 2; i < lastCard;)
-      {
-             //i += 2;
-             if(i >= lastCard - 1)
-                  i = lastCard;
-             printf("\n %d ", cards[i]);
-             if(cards[i] == 0)
-             {
-               heartA[heartACount++] = cards[i];
-               
-               gameFinished = false;         
-               printf("card taken %d \n", cards[i]);
-             cards[i] = -1;
-             takenCard++;
-             }
-             else if(cards[i] == 12)
-             {
-               heartK[heartKCount++] = cards[i];
-             
-               gameFinished = false;
-             printf("card taken %d \n", cards[i]);
-             takenCard++;  cards[i] = -1;
-               }
-             else if(cards[i] == 13)
-             {
-               cloverA[cloverACount++] = cards[i];
-               
-               gameFinished = false;
-             printf("card taken %d \n", cards[i]);
-             takenCard++;cards[i] = -1;
-             }
-             else if(cards[i] == 25)
-             {
-               cloverK[cloverKCount++] = cards[i];
-                  
-               gameFinished = false;
-             printf("card taken %d \n", cards[i]);
-             takenCard++;cards[i] = -1;
-             }
-             else if(cards[i] == 26)
-             {
-               diamondA[diamondACount++] = cards[i];
-                  
-               gameFinished = false;
-             printf("card taken %d \n", cards[i]);
-             takenCard++;cards[i] = -1;
-             }
-             else if(cards[i] == 38)
-             {
-               diamondK[diamondKCount++] = cards[i];
-                  
-               gameFinished = false;
-             printf("card taken %d \n", cards[i]);
-             takenCard++;cards[i] = -1;
-             }
-             else if(cards[i] == 39)
-             {
-               spadeA[spadeACount++] = cards[i];
-                  
-               gameFinished = false;
-             printf("card taken %d \n", cards[i]);
-             takenCard++;cards[i] = -1;
-             }
-             else if(cards[i] == 51)
-             {
-               spadeK[spadeKCount++] = cards[i];
-                  
-               gameFinished = false;
-             printf("card taken %d \n", cards[i]);
-             takenCard++;cards[i] = -1;
-             }
-             else
-             {
-                 if(heartACount > 0 && cards[i] == heartA[heartACount-1] + 1)
-                 {
-                     heartA[heartACount++] = cards[i];
-               
-               gameFinished = false;           
-             printf("card taken %d \n", cards[i]);
-                 takenCard++;cards[i] = -1;
-                 }
-                 else if(cloverACount > 0 && cards[i] == cloverA[cloverACount-1] + 1)
-                 {
-                     cloverA[cloverACount++] = cards[i];
-               
-               gameFinished = false;           
-             printf("card taken %d \n", cards[i]);
-                 takenCard++;cards[i] = -1;
-                 }
-                 else if(diamondACount > 0 && cards[i] == diamondA[diamondACount-1] + 1)
-                 {
-                     diamondA[diamondACount++] = cards[i];
-               
-               gameFinished = false;           
-             printf("card taken %d \n", cards[i]);
-               takenCard++;cards[i] = -1;
-                 }
-                 else if(spadeACount > 0 && cards[i] == spadeA[spadeACount-1] + 1)
-                 {
-                     spadeA[spadeACount++] = cards[i];
-               
-               gameFinished = false;           
-             printf("card taken %d \n", cards[i]);
-               takenCard++;cards[i] = -1;
-                 }
-                  else if(heartKCount > 0 && cards[i] == heartK[heartKCount-1] - 1)
-                 {
-                     heartK[heartKCount++] = cards[i];
-               
-               gameFinished = false;           
-             printf("card taken %d \n", cards[i]);
-               takenCard++;cards[i] = -1;
-                 }
-                 else if(cloverKCount > 0 && cards[i] == cloverK[cloverKCount-1] - 1)
-                 {
-                     cloverK[cloverKCount++] = cards[i];
-               
-               gameFinished = false;           
-             printf("card taken %d \n", cards[i]);
-               takenCard++;cards[i] = -1;
-                 }
-                 else if(diamondKCount > 0 && cards[i] == diamondK[diamondKCount-1] - 1)
-                 {
-                     diamondK[diamondKCount++] = cards[i];
-               
-               gameFinished = false;           
-             printf("card taken %d \n", cards[i]);
-               takenCard++;cards[i] = -1;
-                 }
-                 else if(spadeKCount > 0 && cards[i] == spadeK[spadeKCount-1] - 1)
-                 {
-                     spadeK[spadeKCount++] = cards[i];
-                
-               gameFinished = false;           
-             printf("card taken %d \n", cards[i]);
-               takenCard++;cards[i] = -1;
-                 }
-                 else
-                 {
-                     i += 3 + takenCard;
-                 }
-             }
-             i -= 1;
-      }
-      lastCard = purgeCards(cards);
-      printf("last card %d \n", lastCard);
-      
-      printf("\nheart a ");
-      for(int a = 0; a < TYPE_CARD_COUNT; a++)
-              printf("%d ", heartA[a]);
-              printf("\nclover a ");
-      for(int a = 0; a < TYPE_CARD_COUNT; a++)
-              printf("%d ", cloverA[a]);
-      printf("\ndiamond a ");
-      for(int a = 0; a < TYPE_CARD_COUNT; a++)
-              printf("%d ", diamondA[a]);
-      printf("\nspade a ");
-      for(int a = 0; a < TYPE_CARD_COUNT; a++)
-              printf("%d ", spadeA[a]);
-      printf("\nheart k ");
-      for(int a = 0; a < TYPE_CARD_COUNT; a++)
-              printf("%d ", heartK[a]);
-              printf("\nclover k ");
-      for(int a = 0; a < TYPE_CARD_COUNT; a++)
-              printf("%d ", cloverK[a]);
-      printf("\ndiamond k ");
-      for(int a = 0; a < TYPE_CARD_COUNT; a++)
-              printf("%d ", diamondK[a]);
-      printf("\nspade k ");
-      for(int a = 0; a < TYPE_CARD_COUNT; a++)
-              printf("%d ", spadeK[a]);  
-              printf("\n");                      
-     }
-     
-     if(lastCard < 3)
-                 return true;
-     return false;
+    std::vector<int> deck(CARD_COUNT);
+    for (int i = 0; i < CARD_COUNT; i++) {
+        deck[i] = i;
+    }
+    std::shuffle(deck.begin(), deck.end(), rng);
+    return deck;
 }
+
+}  // namespace
 
 int main(int argc, char *argv[])
 {
-    
-     int cards[CARD_COUNT];
-    shuffle(cards); 
-    for(int i = 0; i < CARD_COUNT; i++)
-     {
-            printf("%d ", cards[i]);
-     }
-    bool result = play(cards);        
-    
-    if(result)
-              printf("YOU WIN!");
-    
-    for(int i = 0; i < CARD_COUNT; i++)
-     {
-            printf("%d ", cards[i]);
-     }
-    //system("PAUSE");
+    unsigned seed = std::random_device{}();
+    long games = 0;
+    bool quiet = false;
+    for (int i = 1; i < argc; i++) {
+        if (std::strcmp(argv[i], "--seed") == 0 && i + 1 < argc) {
+            seed = static_cast<unsigned>(std::strtoul(argv[++i], nullptr, 10));
+        } else if (std::strcmp(argv[i], "--games") == 0 && i + 1 < argc) {
+            games = std::strtol(argv[++i], nullptr, 10);
+        } else if (std::strcmp(argv[i], "--quiet") == 0) {
+            quiet = true;
+        } else {
+            std::cerr << "usage: " << argv[0] << " [--seed N] [--games N] [--quiet]\n";
+            return EXIT_FAILURE;
+        }
+    }
+    std::mt19937 rng(seed);
+
+    if (games > 0) {
+        long wins = 0, placedTotal = 0;
+        for (long g = 0; g < games; g++) {
+            Result r = play(shuffledDeck(rng), false);
+            wins += r.won;
+            placedTotal += r.placed;
+        }
+        std::cout << "Games: " << games << " (seed " << seed << ")\n"
+                  << "Wins: " << wins << " (" << 100.0 * wins / games << "%)\n"
+                  << "Average cards placed: " << static_cast<double>(placedTotal) / games << " of "
+                  << CARD_COUNT << "\n";
+        return EXIT_SUCCESS;
+    }
+
+    std::vector<int> deck = shuffledDeck(rng);
+    if (!quiet) {
+        std::cout << "Seed " << seed << ". Deck from top to bottom:";
+        for (auto it = deck.rbegin(); it != deck.rend(); ++it) {
+            std::cout << " " << name(*it);
+        }
+        std::cout << "\n";
+    }
+    Result r = play(deck, !quiet);
+    std::cout << "\n" << (r.won ? "The computer wins!" : "The computer is stuck.") << " " << r.placed
+              << " of " << CARD_COUNT << " cards placed in " << r.passes << " passes.\n";
     return EXIT_SUCCESS;
 }
-

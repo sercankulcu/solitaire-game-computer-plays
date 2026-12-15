@@ -1,6 +1,6 @@
 [Project]
 FileName=Project1.dev
-Name=Project1
+Name=Solitaire
 Type=1
 Ver=2
 ObjFiles=
@@ -10,7 +10,7 @@ PrivateResource=
 ResourceIncludes=
 MakeIncludes=
 Compiler=
-CppCompiler=
+CppCompiler=-std=c++11 -Wall_@@_
 Linker=
 IsCpp=1
 Icon=
@@ -23,7 +23,7 @@ OverrideOutputName=
 HostApplication=
 UseCustomMakefile=0
 CustomMakefile=
-CommandLine=
+CommandLine=--seed 3
 Folders=
 IncludeVersionInfo=0
 SupportXPThemes=0
